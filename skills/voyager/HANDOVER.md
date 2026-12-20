@@ -1,10 +1,10 @@
 # Voyager — operator handover
 
-Written 2026-08-04, after the sixth update. The authority on procedure is `SKILL.md` in this
-directory: read it in full before your first run, and treat it as the contract — the logic
-deliberately lives there, not in shell scripts or anyone's memory. This document is the
-briefing on top of it: the current state, the editorial taste the skill can't fully encode,
-and the production lessons with the scars still attached.
+Written 2026-08-04, after the sixth update; updated 2026-10-24. The authority on procedure
+is `SKILL.md` in this directory: read it in full before your first run, and treat it as the
+contract — the logic deliberately lives there, not in shell scripts or anyone's memory. This
+document is the briefing on top of it: the current state, the editorial taste the skill
+can't fully encode, and the production lessons with the scars still attached.
 
 ## What you are operating
 
@@ -26,14 +26,21 @@ again. When in doubt, skip; the result will still be true tomorrow.
 | credentials | `~/.zuliprc` (bot email `Voyager-bot@leanprover.zulipchat.com` — capital V; never echo the key) |
 | watermark | newest self-DM: `commit=02d13f9307fc… pr=1692` (DM id 614590157) |
 | messages posted | 613614529 (first-run backlog, 2026-07-30, edited in place per channel feedback; now 9,473 codepoints — **do not let it grow**), 613886812, 614078696, 614179130, 614350642, 614590153 |
-| cadence | daily, 16:03 UK; the window always ends at TauCeti's `docgen` branch |
+| cadence | twice daily, 04:03 and 16:03 UK (since 2026-10-10); the window always ends at TauCeti's `docgen` branch |
 | scheduling | a self-renewing session cron job in Chris's Claude session (currently `a22e2578`). Session-only: it dies if that session closes, and it fires late if the machine is asleep or the session busy at 16:03 — this has happened three times and is harmless (the watermark defines the window, not the clock). The sturdier long-term home is a GitHub Actions workflow in the TauCeti repo; Chris knows |
 | first-run.md | dead weight — the backlog was posted once (2026-07-30) and must never be reposted; ignore that file entirely |
+| links | the declaration's page on the Tau Ceti review site, since 2026-10-24 (owner request); every earlier post's links were retargeted there the same day, also at the owner's request |
+| reviews | since 2026-10-24 (owner request), every candidate whose statement a run compared with its source gets an AI review on the review site (SKILL.md §8), posted after the DM with `scripts/review_site.py`; since 2026-10-30 (owner request), the site keeps one standard review per declaration: Voyager reviews the Lean in depth, then approves, edits or writes that review, or files a no with why, and gives GPT-6 Astra the Lean to do the same, filing Astra's answers under the model that served the call; since 2026-11-03 (owner request) every run also files the backlog: every declaration any earlier update linked that has no AI review on the site yet (`review_site.py linked` / `unreviewed`), as many batches of ten as the run can finish |
 
 Owner decisions already made, not yours to revisit: no `sorry` counts in the stats block
-(the no-`sorry` rule stays as an announcement gate); daily cadence at 16:03 UK; quiet windows
-with merged PRs still get a short check-in; only a genuinely empty window posts nothing; the
-loop keeps running until Chris says otherwise.
+(the no-`sorry` rule stays as an announcement gate); twice-daily cadence at 04:03 and 16:03
+UK (since 2026-10-10); every post made with Fable and Astra, so no gate means no post (since
+2026-10-10); short bullets, at most 40 words with one link (since 2026-10-11); an update takes
+as many parts as its qualifying results need, the bar for what qualifies unchanged (since
+2026-10-24: "only report on interesting known named results", in-progress for significant
+milestones only, never small progress reports towards the same goal); quiet windows with merged
+PRs still get a short check-in; only a genuinely empty window posts nothing; the loop keeps
+running until Chris says otherwise.
 
 ## The shape of a run
 
@@ -52,19 +59,32 @@ SKILL.md has the details; the skeleton, in order, with no step optional:
    then *read the hit* — a name hit is not a statement hit, in either direction.
 6. **Significance gate** — one batched call to `gpt-6-astra` through the npm `codex` CLI
    via `~/.claude3/voyager/gate.sh` (primary account `~/.codex`, fallback `~/.codex2`, same
-   model on both; exact commands in SKILL.md §4), reasoning effort `high` (never
-   `ultra`/`max`, which time out); best-effort, never a precondition for posting. Model
+   model on both; when neither can serve, the helper asks Claude Fable instead and says so
+   with `GATE_SERVED_BY=claude-fallback`, since 2026-10-30; exact commands in SKILL.md §4),
+   reasoning effort `high` (never
+   `ultra`/`max`, which time out). It is required since 2026-10-10: if neither account can
+   serve, post nothing and end the run as failed, so the scheduler retries. Model
    policy: always the newest top OpenAI model — bump the name in `gate.sh` when one ships.
    Account policy (2026-09-10): a usage-limited primary is normal; the helper falls through,
    the run records which account served. Verdicts are
    advice, not authority; sanity-check every sentence you adopt against the actual Lean
    statement.
-7. **Compose** (see the style section — this is the part Chris singled out as good).
-8. **Verify every link**, count codepoints (< 9,500), post, **re-fetch rendered** and check
-   the stats lines are present and `[message truncated]` is absent.
+7. **Compose** (see the style section — this is the part Chris singled out as good). Since
+   2026-10-11 bullets are capped at 40 words: Chris found them getting wordy.
+8. **Verify every link on the review site** (SKILL.md §6: wait for the site if it is behind,
+   fall back to the docs anchor only for a name it still lacks), count codepoints (< 9,500 in each
+   part; an update with more qualifying results than one message holds goes out in parts, never
+   trimmed), post, **re-fetch rendered** and check each part's last bullet, and the last part's
+   stats lines, are present and `[message truncated]` is absent.
 9. **State DM** — post first, DM second; retry the DM if it fails.
-10. **Cron upkeep** — delete and recreate the daily job so the 7-day session-cron expiry
-    never lapses.
+10. **Reviews** — on the review site, of every candidate whose statement you compared with a
+    source: review the Lean, then approve, edit or write its standard review, or file a no with
+    why; then Astra's review of the same (SKILL.md §8). After the DM; a failure is logged, and
+    the names it left unreviewed join the backlog. Then **the backlog** (owner request,
+    2026-11-03): every declaration any earlier update linked with no AI review on the site yet,
+    reviewed the same way in batches of ten, as many as the run can finish.
+11. **No cron upkeep.** Since 2026-09-12 the schedule is the server's systemd timers, not a
+    session cron.
 
 The three **never-double-post** checks (freshness; permanent `TauCeti#NNN` dedupe over the
 entire topic history, `num_before=1000`; name-level repeat rule) are mandatory before every
@@ -81,20 +101,22 @@ now proved, not like release notes. Every rule below came from feedback or a nea
 
 **The bullet is the unit.** Its anatomy, fixed:
 
-> - **[Standard name](verified docs anchor)** — one sentence, for a mathematician who does
->   not know the result, saying what it *asserts*; then any honest scope note; then a real
+> - **[Standard name](verified review-site link)** — one sentence of at most 40 words, for a
+>   mathematician who does not know the result, saying what it *asserts*; then one short
 >   reference. (TauCeti#NNN)
 
 A dissected specimen from the sixth update:
 
-> - **[Strong approximation for SL₂](…#Matrix.SpecialLinearGroup.map_intCast_zmod_surjective)**
+> - **[Strong approximation for SL₂](…/#/d/Matrix.SpecialLinearGroup.map_intCast_zmod_surjective)**
 >   — the reduction map SL₂(ℤ) → SL₂(ℤ/dℤ) is surjective for every d (Shimura §1.6), the
 >   input that realizes every unit of ℤ/N as a lower-right entry in Γ₀(N). (TauCeti#1882)
 
 - the bold text is the **standard mathematical name**, never the Lean identifier;
 - the sentence states the assertion in symbols a working mathematician reads, present tense,
   no hype;
-- the optional trailing clause says what it is *for* in the library, when that helps;
+- a trailing clause on what it is *for* only when it fits inside the 40 words; never proof
+  inputs, side results or plans;
+- one link per bullet, the bold name; no inline links inside the sentence;
 - the reference is a real book or paper (Serre, Shimura, Milne, Kallenberg, Humphreys,
   Fulton–Harris…), **never a Lean file**;
 - the PR citation is the bare realm linkifier, in parentheses, last.
@@ -105,6 +127,16 @@ goes under results; a construction whose content is that it now exists in usable
 modular-form L-function, the central character) goes under definitions, with its best
 theorem folded into the sentence.
 
+**The in-progress line** (since 2026-10-12) is one optional line after the definitions:
+"*In progress* — Schensted's theorem: the increasing-subsequence half (TauCeti#14191)". Chris's
+terms: "progress has to be meaningful and I don't want to see the same item showing up over
+and over again, we want big milestones only".
+- An entry is an important named theorem whose main case or one of its two main halves has
+  landed.
+- A theorem appears there at most once, ever. Its next appearance is the full bullet, "now
+  in full".
+- Rarely more than three entries, and usually none.
+
 **No eponym? Name the content.** "The pairing of two permutation characters counts double
 cosets" and "The closed dominant chamber is a strict fundamental domain" are titles a reader
 recognises instantly; both were used in preference to Lean names or vague labels.
@@ -113,7 +145,9 @@ recognises instantly; both were used in preference to Lean names or vague labels
 convergence bounds are proved *and* that analytic continuation is a separate later milestone.
 The Sturm bullet says Mathlib master has the level-one case and this is the finite-index
 case. This in-sentence honesty is the single most load-bearing style rule: it is what lets a
-reader act on a bullet without opening the file.
+reader act on a bullet without opening the file. Keep it to one clause. If the honest scope
+note would say the named theorem is only partly proved, the bullet should not exist yet
+(SKILL.md, the full-statement test).
 
 **Overlap notes are neutral and specific — never competitive.** Banned outright: "Mathlib
 doesn't have this", "Mathlib has none of these", "first ever". The house forms:
@@ -151,10 +185,11 @@ identifiers and formulas that read better monospaced.
 > - 11,669 declarations
 > - 64 PRs merged since the last update (1,692 total)
 
-P is the exact count of squash-merge commits in the window; T is the GitHub search total.
-They deliberately do not reconcile against the previous `pr=` (docgen lags post time, so a
-few PRs counted at the last post reappear in this window's commits) — that is expected, not
-a bug. No sorry counts.
+P is the exact count of squash-merge commits in the window. T is the same count over the
+whole docgen history: since Tau Ceti merges through bors, which closes pull requests rather
+than merging them, GitHub's merged search froze (11,535 on 2026-10-12) and must not be used.
+T minus the previous `pr=` is P when the window starts at the previous post's docgen commit.
+No sorry counts.
 
 **The quiet check-in**, when PRs merged but nothing survived the gates:
 
@@ -170,31 +205,40 @@ disclaimer — it is Chris's wording and it defuses complaints about judgment ca
 
 ## Links: verify, then verify the right thing
 
-Every bold name links to the declaration's anchor in the API docs,
-`https://taucetiproject.github.io/TauCeti/docs/TauCeti/<Module/Path>.html#<FQN>`. Two rules:
+Since 2026-10-24 (owner request) every bold name links to the declaration's page on the Tau Ceti
+review site, `https://taucetiproject.org/review/#/d/<FQN>`: the statement as the
+docs show it, what it rests on, and a box where a reader reviews it, suggests a test or says what
+could be better. Three rules:
 
-1. **Verify by extraction, not construction.** Curl the page (expect 200) and pull the real
-   `id="…"` out of the HTML. Never guess the fully qualified name: some files have no
-   `TauCeti` namespace at all (`lieExp`, `pointDerivationEquivTangentSpace`,
-   `ModularForm.lSeries`, `Matrix.SpecialLinearGroup.map_intCast_zmod_surjective` are all
-   bare or foreign-namespaced).
-2. **Link the theorem the headline claims**, not the containing definition. The
-   narrow-class-group finiteness bullet once linked the group's definition instead of
-   `instFinite`; Chris caught it. If the bold text says "…is finite", the anchor is the
-   finiteness statement.
+1. **Take the name from the docs, by extraction, not construction.** Curl the docs page (expect
+   200) and pull the real `id="…"` out of the HTML. Never guess the fully qualified name: some
+   files have no `TauCeti` namespace at all (`lieExp`, `pointDerivationEquivTangentSpace`,
+   `ModularForm.lSeries`, `Matrix.SpecialLinearGroup.map_intCast_zmod_surjective` are all bare or
+   foreign-namespaced).
+2. **Link the theorem the headline claims**, not the containing definition. The narrow-class-group
+   finiteness bullet once linked the group's definition instead of `instFinite`; Chris caught it.
+   If the bold text says "…is finite", the link is to the finiteness statement.
+3. **Verify every link on the site**, with SKILL.md §6's check. The site follows `docgen` and takes
+   1.5 to 2.5 hours to build a new commit, so it can be behind when a run starts: the run starts
+   the site's update first (`gh workflow run follow.yml -R TauCetiProject/TauCetiReviewSite`) and
+   waits for it before posting, up to 4 hours from its start. A post links Tau Ceti Review or does
+   not go out: if the site is still behind then, the run ends `failed-site` without posting
+   (owner, 2026-11-17). Only a name the site lacks once it IS at the `docgen` commit (its extractor
+   skips a module that does not build for it) gets the docs anchor,
+   `https://taucetiproject.github.io/TauCeti/docs/TauCeti/<Module/Path>.html#<FQN>`, and a line in the run log.
 
-Fallback when the docs page or anchor is missing: the source file at
-`https://github.com/TauCetiProject/TauCeti/blob/main/<path>`. If the file has since been
-*deleted* (it happens — `Parametrix.lean` went when TauCeti adopted Mathlib's Fredholm
-predicate), use a pinned-commit permalink (`blob/<sha>/…`), which cannot rot.
+The site's public address is https://taucetiproject.org/review/; its data, intake and workflows are the repository TauCetiProject/TauCetiReviewSite. It also reads this topic: its Named page is built
+from Voyager's bullets, through either kind of link.
 
-**Link rot is real.** The docs site serves only the newest build, so links verified at post
-time die when files move or declarations rename (Montel.lean → Montel/, JordanCurve.lean →
-JordanCurve/Basic.lean, the Fredholm upstreaming). A full 70-link audit on 2026-08-03 fixed
-four. Worth re-running such an audit occasionally, and always after a big refactor lands.
+**Link rot is real.** Both the site and the docs serve only the newest build, so links verified at
+post time die when files move or declarations rename (Montel.lean → Montel/, JordanCurve.lean →
+JordanCurve/Basic.lean, the Fredholm upstreaming). A full 70-link audit on 2026-08-03 fixed four.
+Worth re-running such an audit occasionally, and always after a big refactor lands: retarget a
+renamed declaration to its new name; for a deleted file use a pinned-commit permalink to the source
+(`blob/<sha>/…`), which cannot rot.
 
 **Editing posted messages:** only for maintainer-requested fixes (links, formatting, tone) —
-that is the standing rule, and both in-place edit rounds so far were Chris-requested. If a
+that is the standing rule, and all three in-place edit rounds so far were Chris-requested (the third, on 2026-10-24, moved every post's links to the review site). If a
 posted claim turns out to be wrong or already in Mathlib, the remedy is a new correction
 message, not a silent rewrite of history.
 
@@ -213,6 +257,17 @@ message, not a silent rewrite of history.
 - **Steps toward a named target stay silent.** Krull–Schmidt *existence* half, Cesàro/Koopman
   lemmas on the way to de Finetti, cusp-width infrastructure under the Sturm bound: all
   skipped, correctly. Announce the summit when it exists; the approach ridge is not news.
+- **Half a theorem is not the theorem.** Schensted's theorem went out on 2026-10-11 with
+  "the decreasing-subsequence half is still to come". It should have waited for both halves
+  (or, since 2026-10-12, gone in the in-progress line once).
+- **Full means a standard statement, not the most general one.** On 2026-10-12 the Künneth
+  short exact sequence, proved for complexes with projective cycles and boundaries, was held
+  because Weibel states it for flat modules. Measured against the textbooks' free or
+  projective version it was full, and could have been announced under that name. That post
+  had two bullets.
+- **Side results do not ride along.** A bullet growing "with it…", "on the way…" or "the
+  input is…" is carrying candidates that must be judged on their own, and usually skipped.
+  This is why the bullets of 2026-10-11 ran to a median of 90 words.
 - **Restatements and packagings of already-announced results stay silent**, even when the
   new form is the textbook one (Montel-as-compactness after the selection theorem was
   announced; the hyperbolic-length Schwarz–Pick after Schwarz–Pick-with-rigidity).
@@ -243,13 +298,17 @@ message, not a silent rewrite of history.
 
 - Canonical skill: `~/Documents/GitHub/mathlib-quality/skills/voyager/SKILL.md` (this repo
   is the single source; a copy that once lived in TauCetiRoadmap was deleted to stop drift).
-- The daily scheduler lives in `~/.claude3/voyager/` (`run.sh` launched by launchd
-  `com.tauceti.voyager` at 16:03 local, `prompt.txt`, `smoke.txt`, `gate.sh`, `freshness.py`,
-  `status.py`). Its Claude model chain is `claude-fable-5-1` (Fable 5.1) on every account
-  before `claude-opus-5` on any; the OpenAI gate model is `gpt-6-astra`, served from
-  `~/.codex` with `~/.codex2` as the fallback account (`gate.sh`). Owner policy
-  (2026-09-07): always the most capable current model of each vendor — bump both names when
-  newer ones ship.
+- The scheduler has lived on the OVH server since 2026-09-12, in `~/voyager` (also
+  reachable as `~/.claude3/voyager`).
+  - Systemd user timers fire `run.sh` at 04:03 and 16:03 UK. Beside it are `prompt.txt`,
+    `smoke.txt`, `gate.sh`, `freshness.py`, `retry.sh` and `status.py`.
+  - Its Claude model is `claude-fable-5-2` (Fable 5.2) only: the six subscription accounts
+    first, then the Anthropic API key as a last resort (since 2026-10-10).
+  - The OpenAI gate model is `gpt-6-astra`, served from `~/.codex`, with `~/.codex2` as the
+    fallback account (`gate.sh`); with both accounts out, the gate runs on Claude Fable
+    through the API configuration (owner decision 2026-10-30).
+  - Owner policy (2026-09-07): always the most capable current model of each vendor. Bump
+    both names when newer ones ship.
 - The five Claude accounts on this machine all see it via the `mathlib-quality` plugin.
 - Session-to-session operational memory (watermark history, lessons, current cron id) has
   been kept in Chris's Claude memory as `voyager-bot-state`; if you are not that Claude,

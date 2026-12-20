@@ -25,7 +25,8 @@ For each declaration, every category. The tools named are the lean-lsp MCP's unl
   (`example : tcFoo x = Mathlib.foo x := …`). Failure means a wrong definition; success
   means a duplicate. Either is a finding.
 - **Junk values** (table below): does the definition return Lean's junk value where the
-  mathematics has no value, or a different one — and does anything downstream rely on it?
+  mathematics has no value, or a different one — and does anything downstream rely on it on the
+  inputs it is about? Relying on it at degenerate inputs is Mathlib's convention (below).
 - **Unexercised predicates.** A `Prop`-valued definition, class or hypothesis structure with
   no nontrivial witness and no consumer anywhere: try to prove it unsatisfiable, or always
   true. Either is CRITICAL.
@@ -50,11 +51,17 @@ For each declaration, every category. The tools named are the lean-lsp MCP's unl
   structure that bundles it. Compare with the source's hypotheses.
 - **Specialisation test.** Instantiate at a standard concrete case and check the conclusion
   is the known fact: `example : <known fact> := decl …`.
-- **Junk-value vacuity.** At the degenerate inputs the hypotheses allow, does the statement
-  hold for the wrong reason (`Nat.card G ∣ n` when `G` is infinite and `Nat.card G = 0`)?
+- **Junk-value vacuity.** On the inputs the statement is about, does a junk value make it hold
+  for the wrong reason (`Nat.card G ≤ n` where the hypotheses force `G` to be infinite, so it
+  says `0 ≤ n`)? At degenerate inputs Tau Ceti follows Mathlib: a statement that still holds
+  there by convention, through a junk value, needs no hypothesis to exclude them. That is not a
+  finding, and a hypothesis that only excludes them is a `generality` finding.
 - **Name against strength.** `_iff` proving one direction, `_eq` proving `≤`, `_unique`
   without uniqueness.
 - **Downstream.** Every consumer of a CRITICAL finding inherits it. Sweep them (section 5).
+
+The traps below matter on the inputs a statement is about; at degenerate inputs they are
+Mathlib's convention.
 
 | Lean's junk value | where | the trap |
 |---|---|---|
@@ -67,11 +74,12 @@ For each declaration, every category. The tools named are the lean-lsp MCP's unl
 | `0` | `orderOf` of an element of infinite order; `padicValNat p 0`; `ENNReal.toReal ⊤` | |
 | `0` / `⊥` | `Polynomial.natDegree 0` / `Polynomial.degree 0` | |
 | arbitrary | `Classical.choose`, `Classical.epsilon` off their hypotheses | |
-| everything true | the zero ring, an empty type, `Fin 0` | a missing `[Nontrivial R]` or `[Nonempty α]` |
+| everything true | the zero ring, an empty type, `Fin 0` | statements about them hold vacuously |
 
 ### generality
 
-- `lean_minimal_hypotheses` on every theorem: explicit hypotheses it does not need.
+- `lean_minimal_hypotheses` on every theorem: explicit hypotheses it does not need, including
+  one that only excludes a degenerate case where the statement holds by convention.
 - **Typeclass weakening**: retry the proof under parents — `Field` → `DivisionRing` or
   `CommRing`, `Group` → `Monoid`, `LinearOrder` → `PartialOrder`, `Fintype` → `Finite`,
   and drop an unused `DecidableEq`. `Skill(mathlib-quality:generalise)` with
@@ -95,6 +103,11 @@ For each declaration, every category. The tools named are the lean-lsp MCP's unl
   distinctive constants, and the concept's names in docstrings. A hit elsewhere is a
   duplicate candidate; prove agreement (`rfl`, `ext`) in a scratch file importing both
   modules to confirm it.
+- **`rfl` is not speed.** Agreement by `rfl` shows the two give the same values, not that
+  they unfold or compile the same. A definition that is run, by compiled code (a tactic, a
+  `Decidable` instance, `#eval`) or by the kernel (`decide`, a proof by reduction), may be
+  written its way for speed. Before calling it a duplicate to replace, find how each is run
+  and time both (a Mathlib reviewer on a red-team PR, 2026-10-30).
 - **Other roadmaps' objects.** When a file builds an object (a group, a ring, a space, a
   functor), grep for other constructions of the same object before accepting this one.
 - **General-purpose results.** A statement mentioning only Mathlib notions, which Mathlib
@@ -107,6 +120,17 @@ For each declaration, every category. The tools named are the lean-lsp MCP's unl
   decomposing.
 - **Speed**: `lean_profile_proof` on suspects, or `Skill(mathlib-quality:buzz)` on the file.
   Over 1 s is MINOR, over 10 s MAJOR.
+- **Equation lemmas.** A definition whose value is a structure with laws (a `Functor`, a
+  `NatTrans`, an algebra built by a constructor) in one of three shapes: a transport
+  (`eqToHom`, `cast`, `▸`, `Eq.mpr`) inlined into a field the laws mention; an anonymous
+  family `fun n ↦ …` handed to a constructor whose laws use it at an index; or a functor
+  rebuilt with its own `obj` and `map` where it is a composite of existing ones, such as the
+  one an adjunction produces (`references/style-rules.md`, "Name the parts of a structure
+  with laws"). From a scratch file that is not a module and imports the module, `#check
+  @f.eq_1` must return at once. If it hangs, the documentation generator hangs on it too,
+  and the API docs stop for the whole library: MAJOR. Grep for the shapes first:
+  `git grep -n -E 'eqToHom|cast|▸' -- <file>` inside `where` blocks of `Functor`s, and
+  constructors given `fun n ↦`.
 - **Brittleness**: long chains of named-lemma `rw`s, `simp only` lists over ~10 lemmas,
   `simpa` closing through unfolding, `erw`, `convert … using` with deep side goals.
 - **`change` or `show` without a comment** saying why; reliance on defeq across wrappers
@@ -177,10 +201,12 @@ audit) or `lean_multi_attempt` at a position in the file. Paste the probe verbat
 | overstated name or docstring | `example : <what they claim> := by exact decl …`; add a counterexample to the claim if there is one | `fails-as-expected` |
 | wrong definition | a value or witness test showing the gap, with the standard value cited | `compiles` |
 | too weak or too strong | `example : IsFoo <non-example>` / `example : ¬ IsFoo <standard example>` | `compiles` |
-| junk-value vacuity | the statement at the junk input, proved by the junk | `compiles` |
+| junk-value vacuity | the statement at an input it is about, proved by the junk | `compiles` |
 | Mathlib duplicate | `example <binders> : <statement> := <MathlibDecl> …` (or a one-line `simpa using`) | `compiles` |
 | Tau Ceti duplicate | `example : <statement> := <other decl> …`, or `example : defA = defB := rfl` / by `ext` | `compiles` |
+| duplicate of a definition that is run | the agreement probe above, and in `evidence` the times of both: the tests or callers that run it (`lake env lean <test>`, several runs each) or a benchmark (`#eval` with `set_option profiler true`, `decide` on a large case) | `compiles` |
 | redundant hypothesis, strong typeclass | the statement without it, or under the weaker class, with a proof | `compiles` |
+| equation lemma the kernel cannot check | a scratch file that is not a module, importing the module, with `#check @f.eq_1`, run with a limit (`timeout 120 lake env lean probe.lean`), and its time or that it was killed | `measured` |
 | long or slow proof, naming, api, docs | the measurement: line count, profiler time, the name, the grep | `measured` |
 
 `scripts/redteam.py finding` refuses a CRITICAL or MAJOR finding without this. Correctness,
@@ -209,8 +235,10 @@ to break it. In particular:
   degenerate cases, Lean junk values such as x/0 = 0, truncated ℕ subtraction, Nat.card of
   an infinite type = 0)?
 - are any theorem's hypotheses contradictory, or its conclusion trivial, tautological, or
-  different from what its name and docstring say?
-- are hypotheses or typeclass assumptions unused or stronger than needed?
+  different from what its name and docstring say? (Holding at degenerate inputs only through a
+  junk value is Mathlib's convention, and fine.)
+- are hypotheses or typeclass assumptions unused or stronger than needed, including one that
+  only excludes a degenerate case where the statement holds by convention?
 - does Mathlib already have it (name the declaration), or does the file rebuild something?
 - names, namespaces, proof length and robustness, documentation, leftovers.
 For each problem give: the declaration; the category (correctness | generality | reuse |
@@ -261,14 +289,20 @@ finding wrong, record it `refuted`: a loss, but an honest one.
 | overstated name or docstring | If the statement is what is wanted, fix the name or docstring; otherwise strengthen the statement to match and prove it. |
 | Mathlib duplicate | Delete it and point every use at the Mathlib declaration. Keep a specialisation only if it has consumers and saves them real work, as a one-line derivation. |
 | Tau Ceti duplicate | Keep the canonical copy — the more general; if equally general, the one with more consumers; if tied, the older. Delete the other, repoint its uses, and move any API it had that the canonical copy lacks. |
+| duplicate of a definition that is run | Replace it only if the replacement is no slower, compiled and in the kernel: give the times before and after in the PR. A helper used once is inlined, with a comment saying what it computes, rather than kept as a wrapper. |
 | redundant hypothesis, strong typeclass | Remove or weaken it, and update every call site. |
 | long proof | Search for a replacement first; otherwise `Skill(mathlib-quality:decompose-proof)`. |
 | slow proof | `Skill(mathlib-quality:buzz)`. |
+| equation lemma the kernel cannot check | Name the inlined part (a `def` for a map that carries a transport, an `abbrev` for a family), or define the functor as the existing composite. The statements do not change. Show in the PR that `#check @f.eq_1` from a non-module file returns at once, before and after, and run `doc-gen4 single` on the module if you can. |
 | naming, namespace | Rename and update every use. No alias. |
 | compatibility surface | Delete it; repoint uses. |
 | missing characteristic API | Add a lemma only where it replaces unfolding in an existing proof, and say so; otherwise it is new material — record it `needs-human`. |
 | misplaced material | Move it to its canonical home and update imports. |
 | docs, hygiene | Fix them in the file's `chore` PR, alongside `/cleanup`. |
+
+In every fix, write only what the elaborator needs: no type ascription such as `(1 : ℤ)` that
+it can do without. Delete each one and recompile to check. Reviewers notice the ascriptions
+LLMs add for no reason (the same review, 2026-10-30).
 
 ## 5. The pattern sweep
 
@@ -320,3 +354,99 @@ An audit: `{"file": "<path>", "matrix": {"(file)": {…}, "<declaration>": {"cor
   so a duplicate record is an inflated score.
 - Anonymous instances are keyed `instance@L<line>`. The script finds the declarations itself
   and refuses the audit if any is missing.
+- `"model"` and `"yes"`: the model that audited, exactly as its harness names it (`claude-opus-5-5`,
+  `GPT-6 Astra`; the script refuses a family such as `Opus` or `GPT-6`, since the site shows the model
+  beside each approval), and the reviews for the review site, `{"<full name>": {"cells": {…},
+  "approve" | "write" | "edit": …}}` (section 7). The script refuses a yes for a declaration whose
+  correctness cell is not `ok`, or against which a CRITICAL finding stands, or a finding that one of
+  the site's checks covers (section 7), and one the site would refuse: cells not all eight, no
+  decision or more than one, a text without its three parts.
+
+`python3 "$RT" reviews` writes `reviews/<owner>.jsonl`, a line for each state it gives an audit's
+declarations, which the line names (`"decls"`): `"posted"`, with the site's commit and the URLs of
+the comments `post` made (`"comments"`); `"re-review"`;
+`"left out"`, for a name the site has no page for; or `"dropped"`, with why. `python3 "$RT" yes`
+adds a `"re-reviewed"` line with the new decisions (`"yes"`), which `reviews` posts next.
+
+## 7. Reviews on the review site
+
+The Tau Ceti review site (`https://taucetiproject.org/review/`) asks one
+question of each declaration: is it correctly stated? A file's audit answers it for every
+declaration, and the red team records the answer there as its AI reviews (R6 steps 8–10).
+**It never says no**: what it finds wrong it fixes (R5), and the fix landing changes the
+declaration, so any earlier review of it goes stale by itself.
+
+**Which declarations.** Only those against which no finding that one of the site's eight checks
+covers stands, of any severity, unless it was refuted:
+
+| the audit's findings in | the site's checks that cover them |
+|---|---|
+| `correctness` | `object`, `convention`, `edge-cases`, `junk`, `vacuous`, `choice` |
+| `generality` | `generality` |
+| `naming`, `docs` | `naming` |
+
+and against which no CRITICAL finding of any kind stands. With such a finding standing, that check
+of the site fails, a failed check has no cell, and the red team files no no: the declaration
+waits until its fix lands and a later audit finds it clean. A finding counts whether it is the
+finding's own category or the cell that cites it (one defect, one finding). The `correctness`
+cell itself must be `ok`: one that cites a finding holds the declaration back, refuted or not.
+Findings in `reuse`, `proof`, `api` and `hygiene` say nothing about whether it is correctly
+stated, and do not hold it back. The script refuses a yes that breaks this.
+
+**One standard review per declaration.** The site shows one text for each declaration, its
+standard review: a reading guide for a mathematician who does not read Lean, in three parts.
+AI agents approve it, edit it, or write the first one, and leave no reasons of their own.
+`python3 "$RS" guide` prints what the text must be; the site's
+[AI-REVIEWS.md](https://github.com/TauCetiProject/TauCetiReviewSite/blob/main/AI-REVIEWS.md) has
+the process and its rules. For each declaration it reviews (R6 step 8), the audit records:
+
+- **the cells**: the site's eight checks, `object`, `convention`, `edge-cases`, `junk`,
+  `vacuous`, `choice`, `generality` and `naming`, each `"checked"`, or `"na"` where the check
+  cannot fail. The approval shows them on the site. Mark each from what the audit examined
+  ([AI-REVIEWS.md](https://github.com/TauCetiProject/TauCetiReviewSite/blob/main/AI-REVIEWS.md) step 3 says what each asks);
+  they are not the audit's categories renamed;
+- **one decision**, against the text `python3 "$RS" standard --json <full names>` shows now:
+  `"approve"`, its version; `"edit"`, that version as the parent, with a `"note"` on what the
+  edit adds or changes, `"dropped"` (each reference, test or Check of the text it leaves out,
+  and why; usually `[]`) and the whole new `"text"`; or `"write"`, the text, where there is none.
+
+```json
+"yes": {
+  "TauCeti.Foo.card_dvd": {
+    "cells": {"object": "checked", "convention": "checked", "edge-cases": "checked", "junk": "checked",
+              "vacuous": "checked", "choice": "na", "generality": "checked", "naming": "checked"},
+    "approve": "dd83c85a488e22c8"},
+  "TauCeti.Foo.card_orbit_mul_card_stabilizer": {
+    "cells": {"object": "checked", "…": "…"},
+    "write": "## What it says\n…\n\n## References and tests\n- …\n\n## Lean subtleties\nNone.\n"},
+  "TauCeti.Foo.mem_fixedPoints_iff": {
+    "cells": {"object": "checked", "…": "…"},
+    "edit": "5b1e0c2a9f3d4e71", "note": "adds the hypothesis that G is finite, which the text skips",
+    "dropped": [], "text": "## What it says\n…"}
+}
+```
+
+**When they go up.** The site follows Tau Ceti's `docgen` commit, up to a day behind `main`.
+`python3 "$RT" reviews` posts an audit's reviews, in one or more comments on the site's bulk issue
+(`post` splits a long batch), once the site shows the file exactly as audited (the same blob): at
+once if the file has not changed since the site's commit, otherwise in the round after the site
+catches up. If the file changes again before then, they are dropped, since they describe a version
+the site never shows. Names the site has no page for (`private` declarations, anonymous instances)
+are left out. `reviews` prints the URL of each comment it posts, for the round's line, and keeps
+them in the ledger: the intake can still refuse a line, and its reply to the comment on issue #1
+says why. Nothing here limits the hunt: any file on `main` is audited, on the site or not.
+
+**Re-review.** `reviews` reads each standard review again before it posts. A decision made
+against a text that has changed since, or a write where there is a text now, is not posted; nor is
+one `post` would refuse, which would hold back the file's other reviews: a field it lacks, or what
+the site's check says of its text against the text the site shows (an edit that changes nothing,
+or that leaves out a reference, test or Check without a `dropped` entry that names it; a test that
+is no declaration). The ledger marks it `re-review`, and `reviews` names it, with why, in every
+round until R0 re-reviews it. R0 reads the current text, checks it against the audit, and records
+a new decision with `python3 "$RT" yes @update.json`,
+`{"file": "<path>", "model": "<your exact model>", "yes": {"<full name>": {…}}}`, which the script
+checks as it checks an audit's. The reviews go up under the audit's model, so it refuses an update
+whose `"model"` is not the audit's, exactly as the harness names it. It takes only the declarations
+`reviews` names to re-review, and refuses one already posted, or one the audit has no review of. An
+audit recorded before 0.82.0, whose yeses were reasons, is dropped: the site takes standard-review
+approvals now.
